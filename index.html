@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Geomorphology Explorer | Educational Web App</title>
+    <meta name="description" content="A comprehensive educational resource on Geomorphology, Earth's processes, and Assam's landscape.">
+    <meta name="author" content="Reinhard Sangma">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- AOS Animation Library -->
+    <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
+    <script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Montserrat', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        geo: {
+                            light: '#4ade80',
+                            dark: '#166534',
+                            accent: '#3b82f6',
+                            earth: '#78350f',
+                            water: '#0ea5e9'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Styles & Animations */
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.5);
+            --glass-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.15);
+        }
+
+        .dark {
+            --glass-bg: rgba(17, 24, 39, 0.8);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        body {
+            scroll-behavior: smooth;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        /* Glassmorphism */
+        .glass {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            box-shadow: var(--glass-shadow);
+        }
+
+        /* Loading Screen */
+        #loader {
+            position: fixed;
+            inset: 0;
+            background: #111827;
+            z-index: 9999;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            transition: opacity 0.5s ease;
+        }
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #4ade80;
+            border-top: 5px solid transparent;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+
+        /* Animations */
+        @keyframes floatCloud {
+            0% { transform: translateX(-10%); }
+            100% { transform: translateX(110%); }
+        }
+        .cloud { animation: floatCloud 20s linear infinite; opacity: 0.8; }
+
+        @keyframes flowRiver {
+            0% { background-position: 0 0; }
+            100% { background-position: 100px 0; }
+        }
+        .river-effect {
+            background: linear-gradient(90deg, #3b82f6, #60a5fa, #3b82f6);
+            background-size: 200px 100%;
+            animation: flowRiver 3s linear infinite;
+        }
+
+        @keyframes growTree {
+            0% { transform: scaleY(0); }
+            100% { transform: scaleY(1); }
+        }
+        .tree-grow { animation: growTree 2s ease-out forwards; transform-origin: bottom; }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 10px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4ade80; border-radius: 5px; }
+
+        /* Toast Notification */
+        #toast-container { position: fixed; top: 20px; right: 20px; z-index: 10000; }
+        .toast {
+            background: white; color: #333; padding: 15px 25px; border-radius: 8px;
+            margin-bottom: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            border-left: 5px solid #4ade80; transform: translateX(120%);
+            transition: transform 0.3s ease-out; display: flex; align-items: center; gap: 10px;
+        }
+        .dark .toast { background: #1f2937; color: white; }
+        .toast.show { transform: translateX(0); }
+
+        /* 3D Container */
+        #earth-container {
+            width: 100%;
+            height: 60vh;
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Section Active State for Mobile Nav */
+        .section-hidden { display: none; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 dark:bg-gray-900 dark:text-gray-100">
+
+    <!-- Loading Screen -->
+    <div id="loader">
+        <div class="spinner mb-4"></div>
+        <h2 class="text-white text-2xl font-bold tracking-widest">GEOMORPHOLOGY</h2>
+        <p class="text-gray-400 mt-2">Initializing Environment...</p>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div id="toast-container"></div>
+
+    <!-- Navigation -->
+    <nav class="fixed w-full z-50 glass transition-all duration-300" id="navbar">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-20 items-center">
+                <div class="flex items-center">
+                    <i class="fa-solid fa-earth-americas text-3xl text-green-500 mr-2"></i>
+                    <span class="font-serif font-bold text-xl tracking-tight">Geo<span class="text-green-500">Morph</span></span>
+                </div>
+                
+                <!-- Desktop Menu -->
+                <div class="hidden md:flex space-x-6 items-center">
+                    <a href="#home" class="hover:text-green-500 font-medium transition">Home</a>
+                    <a href="#about" class="hover:text-green-500 font-medium transition">About</a>
+                    <a href="#processes" class="hover:text-green-500 font-medium transition">Processes</a>
+                    <a href="#assam" class="hover:text-green-500 font-medium transition">Assam Geo</a>
+                    <a href="#gallery" class="hover:text-green-500 font-medium transition">Gallery</a>
+                    <a href="#quiz" class="hover:text-green-500 font-medium transition">Quiz</a>
+                    
+                    <button id="theme-toggle" class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition">
+                        <i class="fas fa-moon dark:hidden"></i>
+                        <i class="fas fa-sun hidden dark:inline"></i>
+                    </button>
+
+                    <div id="auth-buttons" class="flex space-x-3">
+                        <button onclick="openModal('login-modal')" class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition shadow-lg">Login</button>
+                    </div>
+                    
+                    <div id="user-menu" class="hidden relative group">
+                        <button class="flex items-center space-x-2 focus:outline-none">
+                            <img id="user-avatar" src="https://ui-avatars.com/api/?name=User&background=4ade80&color=fff" class="w-8 h-8 rounded-full">
+                            <span id="user-name" class="font-semibold">User</span>
+                        </button>
+                        <div class="absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-lg shadow-xl py-2 hidden group-hover:block border border-gray-200 dark:border-gray-700">
+                            <a href="#" onclick="openModal('dashboard-modal')" class="block px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700">Dashboard</a>
+                            <a href="#" onclick="logout()" class="block px-4 py-2 text-red-500 hover:bg-gray-100 dark:hover:bg-gray-700">Logout</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mobile Menu Button -->
+                <div class="md:hidden flex items-center">
+                    <button id="mobile-menu-btn" class="text-2xl focus:outline-none">
+                        <i class="fas fa-bars"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Menu -->
+        <div id="mobile-menu" class="hidden md:hidden glass border-t border-gray-200 dark:border-gray-700">
+            <div class="px-2 pt-2 pb-3 space-y-1 sm:px-3">
+                <a href="#home" class="block px-3 py-2 rounded-md hover:bg-green-500 hover:text-white">Home</a>
+                <a href="#processes" class="block px-3 py-2 rounded-md hover:bg-green-500 hover:text-white">Processes</a>
+                <a href="#assam" class="block px-3 py-2 rounded-md hover:bg-green-500 hover:text-white">Assam Geo</a>
+                <a href="#quiz" class="block px-3 py-2 rounded-md hover:bg-green-500 hover:text-white">Quiz</a>
+                <button onclick="openModal('login-modal')" class="w-full text-left block px-3 py-2 font-bold text-green-600">Login</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main>
+        <!-- Hero Section (3D Earth) -->
+        <section id="home" class="relative pt-20 min-h-screen flex items-center justify-center overflow-hidden">
+            <!-- Clouds Animation -->
+            <div class="absolute top-20 left-0 w-full h-32 pointer-events-none z-10">
+                <div class="cloud absolute top-0 text-6xl text-white opacity-60" style="animation-duration: 25s;"><i class="fas fa-cloud"></i></div>
+                <div class="cloud absolute top-10 text-4xl text-white opacity-40" style="animation-duration: 35s; animation-delay: 5s;"><i class="fas fa-cloud"></i></div>
+            </div>
+
+            <div class="container mx-auto px-4 grid md:grid-cols-2 gap-8 items-center relative z-20">
+                <div data-aos="fade-right">
+                    <h1 class="font-serif text-5xl md:text-7xl font-bold mb-6 leading-tight">
+                        The Sculptor of <br> <span class="text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-blue-600">Earth</span>
+                    </h1>
+                    <p class="text-lg md:text-xl mb-8 text-gray-600 dark:text-gray-300 max-w-lg">
+                        Explore the dynamic forces of Endogenic and Exogenic processes that shape our planet's surface, from the peaks of the Himalayas to the Brahmaputra plains.
+                    </p>
+                    <div class="flex flex-wrap gap-4">
+                        <a href="#about" class="px-8 py-3 bg-green-600 text-white rounded-full font-bold shadow-lg hover:bg-green-700 transition transform hover:-translate-y-1">Start Learning</a>
+                        <a href="#quiz" class="px-8 py-3 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-full font-bold hover:bg-gray-100 dark:hover:bg-gray-700 transition">Take Quiz</a>
+                    </div>
+                </div>
+                <div class="relative h-[400px] md:h-[500px] w-full rounded-2xl overflow-hidden glass shadow-2xl" data-aos="fade-left">
+                    <div id="earth-container"></div>
+                    <div class="absolute bottom-4 left-4 glass px-4 py-2 rounded-lg text-sm">
+                        <i class="fas fa-mouse text-green-500 mr-2"></i> Drag to rotate Earth
+                    </div>
+                </div>
+            </div>
+
+            <!-- River Effect at bottom -->
+            <div class="absolute bottom-0 w-full h-2 river-effect z-30"></div>
+        </section>
+
+        <!-- About & Structure -->
+        <section id="about" class="py-20 bg-white dark:bg-gray-800 relative">
+            <div class="container mx-auto px-4">
+                <div class="text-center mb-16" data-aos="fade-up">
+                    <h2 class="font-serif text-4xl font-bold mb-4">About Geomorphology</h2>
+                    <div class="w-24 h-1 bg-green-500 mx-auto"></div>
+                    <p class="mt-4 max-w-2xl mx-auto text-gray-600 dark:text-gray-300">
+                        The scientific study of the origin and evolution of topographic and bathymetric features created by physical, chemical or biological processes operating at or near the Earth's surface.
+                    </p>
+                </div>
+
+                <div class="grid md:grid-cols-2 gap-12 items-center">
+                    <div class="glass p-8 rounded-2xl" data-aos="fade-right">
+                        <h3 class="text-2xl font-bold mb-6 text-green-600">Earth's Internal Structure</h3>
+                        <ul class="space-y-4">
+                            <li class="flex items-start">
+                                <span class="w-3 h-3 mt-2 bg-red-500 rounded-full mr-4 shadow-[0_0_10px_rgba(239,68,68,0.5)]"></span>
+                                <div>
+                                    <strong class="text-lg">The Inner Core</strong>
+                                    <p class="text-sm text-gray-500">Solid iron and nickel, temperatures reach 5,700°C.</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start">
+                                <span class="w-3 h-3 mt-2 bg-orange-500 rounded-full mr-4 shadow-[0_0_10px_rgba(249,115,22,0.5)]"></span>
+                                <div>
+                                    <strong class="text-lg">The Outer Core</strong>
+                                    <p class="text-sm text-gray-500">Liquid iron and nickel, generates Earth's magnetic field.</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start">
+                                <span class="w-3 h-3 mt-2 bg-yellow-500 rounded-full mr-4 shadow-[0_0_10px_rgba(234,179,8,0.5)]"></span>
+                                <div>
+                                    <strong class="text-lg">The Mantle</strong>
+                                    <p class="text-sm text-gray-500">Semi-solid magma (asthenosphere) convection drives plate tectonics.</p>
+                                </div>
+                            </li>
+                            <li class="flex items-start">
+                                <span class="w-3 h-3 mt-2 bg-blue-500 rounded-full mr-4 shadow-[0_0_10px_rgba(59,130,246,0.5)]"></span>
+                                <div>
+                                    <strong class="text-lg">The Crust</strong>
+                                    <p class="text-sm text-gray-500">Thin outer shell, continental (thick) and oceanic (thin).</p>
+                                </div>
+                            </li>
+                        </ul>
+                    </div>
+                    
+                    <div class="flex justify-center" data-aos="zoom-in">
+                        <!-- CSS Animated Diagram of Layers -->
+                        <div class="relative w-64 h-64 rounded-full flex items-center justify-center shadow-2xl">
+                            <div class="absolute inset-0 bg-gradient-to-br from-blue-400 to-blue-600 rounded-full border-4 border-blue-300 animate-pulse z-10"></div>
+                            <div class="absolute inset-4 bg-gradient-to-br from-yellow-600 to-yellow-800 rounded-full z-20"></div>
+                            <div class="absolute inset-12 bg-gradient-to-br from-orange-500 to-red-600 rounded-full z-30"></div>
+                            <div class="absolute inset-20 bg-gradient-to-br from-red-700 to-red-900 rounded-full shadow-inner z-40 flex items-center justify-center">
+                                <span class="text-xs text-white font-bold text-center">INNER<br>CORE</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Processes Section -->
+        <section id="processes" class="py-20 bg-gray-100 dark:bg-gray-900">
+            <div class="container mx-auto px-4">
+                <div class="text-center mb-16">
+                    <h2 class="font-serif text-4xl font-bold mb-4">Geomorphic Processes</h2>
+                    <p class="text-gray-600 dark:text-gray-400">Forces that wear down and build up the Earth's surface.</p>
+                </div>
+
+                <!-- Endogenic -->
+                <div class="mb-20">
+                    <h3 class="text-2xl font-bold mb-8 text-center text-blue-600"><i class="fas fa-mountain mr-2"></i>Endogenic Processes (Internal)</h3>
+                    <div class="grid md:grid-cols-3 gap-8">
+                        <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg hover:shadow-2xl transition transform hover:-translate-y-2" data-aos="fade-up">
+                            <img src="https://picsum.photos/seed/volcano/400/250" alt="Volcanism" class="w-full h-48 object-cover rounded-lg mb-4">
+                            <h4 class="text-xl font-bold mb-2">Volcanism</h4>
+                            <p class="text-sm text-gray-500">Movement of molten rock (magma) onto the surface. Creates landforms like lava plateaus, volcanic cones, and geysers.</p>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg hover:shadow-2xl transition transform hover:-translate-y-2" data-aos="fade-up" data-aos-delay="100">
+                            <img src="https://picsum.photos/seed/earthquake/400/250" alt="Diastrophism" class="w-full h-48 object-cover rounded-lg mb-4">
+                            <h4 class="text-xl font-bold mb-2">Diastrophism</h4>
+                            <p class="text-sm text-gray-500">Deformation of the Earth's crust by folding and faulting. Responsible for mountain building (Orogeny) and basin formation.</p>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 p-6 rounded-xl shadow-lg hover:shadow-2xl transition transform hover:-translate-y-2" data-aos="fade-up" data-aos-delay="200">
+                            <img src="https://picsum.photos/seed/plate/400/250" alt="Plate Tectonics" class="w-full h-48 object-cover rounded-lg mb-4">
+                            <h4 class="text-xl font-bold mb-2">Plate Tectonics</h4>
+                            <p class="text-sm text-gray-500">The theory explaining the structure of the earth's crust and many associated phenomena as resulting from the interaction of rigid lithospheric plates.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Exogenic -->
+                <div>
+                    <h3 class="text-2xl font-bold mb-8 text-center text-green-600"><i class="fas fa-wind mr-2"></i>Exogenic Processes (External)</h3>
+                    <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <!-- Cards for Water, Wind, Ice etc -->
+                        <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow-md border-t-4 border-blue-500" data-aos="flip-left">
+                            <i class="fas fa-water text-3xl text-blue-500 mb-3"></i>
+                            <h4 class="font-bold">Fluvial</h4>
+                            <p class="text-xs mt-2">Erosion and deposition by rivers. Forms: Valleys, Deltas, Alluvial Fans.</p>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow-md border-t-4 border-cyan-300" data-aos="flip-left" data-aos-delay="100">
+                            <i class="fas fa-snowflake text-3xl text-cyan-300 mb-3"></i>
+                            <h4 class="font-bold">Glacial</h4>
+                            <p class="text-xs mt-2">Action of ice. Forms: Cirques, Moraines, U-shaped Valleys.</p>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow-md border-t-4 border-yellow-500" data-aos="flip-left" data-aos-delay="200">
+                            <i class="fas fa-wind text-3xl text-yellow-500 mb-3"></i>
+                            <h4 class="font-bold">Aeolian</h4>
+                            <p class="text-xs mt-2">Action of wind. Forms: Sand Dunes, Loess, Mushroom Rocks.</p>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 p-5 rounded-xl shadow-md border-t-4 border-purple-500" data-aos="flip-left" data-aos-delay="300">
+                            <i class="fas fa-water text-3xl text-purple-500 mb-3"></i>
+                            <h4 class="font-bold">Coastal</h4>
+                            <p class="text-xs mt-2">Wave and tide action. Forms: Cliffs, Sea Arches, Stacks, Spits.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Assam Geomorphology -->
+        <section id="assam" class="py-20 bg-white dark:bg-gray-800 relative overflow-hidden">
+            <div class="absolute top-0 right-0 opacity-10">
+                <i class="fas fa-tree text-9xl text-green-800 tree-grow"></i>
+            </div>
+            <div class="container mx-auto px-4 relative z-10">
+                <div class="flex flex-col md:flex-row gap-12">
+                    <div class="md:w-1/2" data-aos="fade-right">
+                        <div class="inline-block px-4 py-1 bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-100 rounded-full text-sm font-bold mb-4">Regional Focus</div>
+                        <h2 class="font-serif text-4xl font-bold mb-6">Assam Geomorphology</h2>
+                        <p class="mb-6 text-gray-600 dark:text-gray-300">
+                            Assam is a land of unique geological features formed by the dynamic interplay of the Himalayas and the Brahmaputra river system.
+                        </p>
+                        
+                        <div class="space-y-6">
+                            <div class="flex">
+                                <div class="flex-shrink-0 mt-1">
+                                    <div class="flex items-center justify-center h-12 w-12 rounded-md bg-blue-500 text-white">
+                                        <i class="fas fa-stream"></i>
+                                    </div>
+                                </div>
+                                <div class="ml-4">
+                                    <h5 class="text-lg leading-6 font-bold text-gray-900 dark:text-white">Brahmaputra Floodplains</h5>
+                                    <p class="mt-2 text-base text-gray-500 dark:text-gray-400">
+                                        The river is characterized by a braided channel pattern, frequent shifting, and severe floods that deposit fertile alluvium.
+                                    </p>
+                                </div>
+                            </div>
+                            
+                            <div class="flex">
+                                <div class="flex-shrink-0 mt-1">
+                                    <div class="flex items-center justify-center h-12 w-12 rounded-md bg-green-500 text-white">
+                                        <i class="fas fa-leaf"></i>
+                                    </div>
+                                </div>
+                                <div class="ml-4">
+                                    <h5 class="text-lg leading-6 font-bold text-gray-900 dark:text-white">Kaziranga Landscape</h5>
+                                    <p class="mt-2 text-base text-gray-500 dark:text-gray-400">
+                                        Characterized by tall elephant grass, marshland, and dense tropical moist broadleaf forests formed by alluvial deposits.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="flex">
+                                <div class="flex-shrink-0 mt-1">
+                                    <div class="flex items-center justify-center h-12 w-12 rounded-md bg-yellow-600 text-white">
+                                        <i class="fas fa-mountain"></i>
+                                    </div>
+                                </div>
+                                <div class="ml-4">
+                                    <h5 class="text-lg leading-6 font-bold text-gray-900 dark:text-white">Mikir Hills & Barail Range</h5>
+                                    <p class="mt-2 text-base text-gray-500 dark:text-gray-400">
+                                        Ancient hills composed of Archaean rocks, contrasting with the young alluvial plains.
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="md:w-1/2" data-aos="fade-left">
+                        <img src="https://picsum.photos/seed/brahmaputra/600/400" alt="Assam River" class="rounded-2xl shadow-2xl w-full hover:scale-[1.02] transition duration-500">
+                        <div class="mt-4 p-4 bg-yellow-50 dark:bg-yellow-900/30 border-l-4 border-yellow-500 rounded">
+                            <p class="text-sm italic text-gray-700 dark:text-gray-300">
+                                "The Brahmaputra is one of the largest rivers in the world, known for its enormous sediment load and propensity to change course."
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Gallery Section -->
+        <section id="gallery" class="py-20 bg-gray-100 dark:bg-gray-900">
+            <div class="container mx-auto px-4">
+                <h2 class="font-serif text-4xl font-bold mb-12 text-center">Landforms Gallery</h2>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div class="space-y-4">
+                        <img class="h-auto max-w-full rounded-lg shadow-md hover:opacity-90 transition" src="https://picsum.photos/seed/canyon/400/600" alt="Fluvial">
+                        <img class="h-auto max-w-full rounded-lg shadow-md hover:opacity-90 transition" src="https://picsum.photos/seed/glacier2/400/300" alt="Glacial">
+                    </div>
+                    <div class="space-y-4">
+                        <img class="h-auto max-w-full rounded-lg shadow-md hover:opacity-90 transition" src="https://picsum.photos/seed/desert/400/300" alt="Aeolian">
+                        <img class="h-auto max-w-full rounded-lg shadow-md hover:opacity-90 transition" src="https://picsum.photos/seed/coast/400/600" alt="Coastal">
+                    </div>
+                    <div class="space-y-4">
+                        <img class="h-auto max-w-full rounded-lg shadow-md hover:opacity-90 transition" src="https://picsum.photos/seed/karst/400/600" alt="Karst">
+                        <img class="h-auto max-w-full rounded-lg shadow-md hover:opacity-90 transition" src="https://picsum.photos/seed/mountain/400/300" alt="Structural">
+                    </div>
+                    <div class="space-y-4">
+                        <img class="h-auto max-w-full rounded-lg shadow-md hover:opacity-90 transition" src="https://picsum.photos/seed/lake/400/300" alt="Lacustrine">
+                        <img class="h-auto max-w-full rounded-lg shadow-md hover:opacity-90 transition" src="https://picsum.photos/seed/assam/400/600" alt="Assam">
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Quiz Section -->
+        <section id="quiz" class="py-20 bg-gradient-to-r from-blue-900 to-green-800 text-white">
+            <div class="container mx-auto px-4 max-w-3xl">
+                <h2 class="font-serif text-4xl font-bold mb-8 text-center">Knowledge Check</h2>
+                
+                <div id="quiz-container" class="bg-white text-gray-800 p-8 rounded-2xl shadow-2xl">
+                    <div id="quiz-start" class="text-center">
+                        <p class="mb-6">Test your knowledge on Geomorphology and Assam's geography.</p>
+                        <button onclick="startQuiz()" class="bg-green-600 text-white px-8 py-3 rounded-full font-bold hover:bg-green-700 transition">Start Quiz</button>
+                    </div>
+
+                    <div id="quiz-game" class="hidden">
+                        <div class="flex justify-between mb-4 text-sm font-bold text-gray-500">
+                            <span id="question-count">Question 1/5</span>
+                            <span id="score-display">Score: 0</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2.5 mb-6">
+                            <div id="progress-bar" class="bg-green-600 h-2.5 rounded-full" style="width: 20%"></div>
+                        </div>
+                        <h3 id="question-text" class="text-xl font-bold mb-6">Question goes here?</h3>
+                        <div id="options-container" class="space-y-3">
+                            <!-- Options injected by JS -->
+                        </div>
+                    </div>
+
+                    <div id="quiz-result" class="hidden text-center">
+                        <i class="fas fa-trophy text-6xl text-yellow-500 mb-4"></i>
+                        <h3 class="text-2xl font-bold mb-2">Quiz Completed!</h3>
+                        <p class="mb-6">You scored <span id="final-score" class="font-bold text-green-600">0</span> out of 5</p>
+                        <div class="flex justify-center space-x-4">
+                            <button onclick="downloadCertificate()" id="cert-btn" class="hidden bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 transition">Download Certificate</button>
+                            <button onclick="startQuiz()" class="bg-gray-200 text-gray-800 px-6 py-2 rounded-lg hover:bg-gray-300 transition">Retry</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Resources & References -->
+        <section id="resources" class="py-20 bg-white dark:bg-gray-800">
+            <div class="container mx-auto px-4">
+                <div class="grid md:grid-cols-2 gap-12">
+                    <div data-aos="fade-right">
+                        <h2 class="font-serif text-3xl font-bold mb-6">Download Resources</h2>
+                        <div class="space-y-4">
+                            <a href="#" class="flex items-center p-4 bg-gray-50 dark:bg-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 transition border border-gray-200 dark:border-gray-600">
+                                <i class="fas fa-file-pdf text-red-500 text-3xl mr-4"></i>
+                                <div>
+                                    <h4 class="font-bold">Geomorphology Notes.pdf</h4>
+                                    <p class="text-sm text-gray-500">Complete module notes - 2.5 MB</p>
+                                </div>
+                            </a>
+                            <a href="#" class="flex items-center p-4 bg-gray-50 dark:bg-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 transition border border-gray-200 dark:border-gray-600">
+                                <i class="fas fa-file-powerpoint text-orange-500 text-3xl mr-4"></i>
+                                <div>
+                                    <h4 class="font-bold">Presentation Slides.pptx</h4>
+                                    <p class="text-sm text-gray-500">Classroom presentation - 5.0 MB</p>
+                                </div>
+                            </a>
+                        </div>
+                    </div>
+                    <div data-aos="fade-left">
+                        <h2 class="font-serif text-3xl font-bold mb-6">References</h2>
+                        <ul class="list-disc pl-5 space-y-2 text-gray-600 dark:text-gray-300">
+                            <li>Savindra Singh. <i>Geomorphology</i>. Prayag Pustak Bhawan.</li>
+                            <li>Strahler, A. N. <i>Physical Geography</i>. Wiley.</li>
+                            <li>Sparks, B. W. <i>Geomorphology</i>. Longman.</li>
+                            <li>GSI (Geological Survey of India) Reports on Assam Basin.</li>
+                            <li>Physical Geography of Assam by Sharma, G. C.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Support/Donation Section -->
+        <section class="py-16 bg-gray-100 dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700">
+            <div class="container mx-auto px-4 text-center">
+                <h2 class="text-2xl font-bold mb-6">Support this Project</h2>
+                <p class="mb-8 max-w-xl mx-auto text-gray-600 dark:text-gray-400">Contribute to the development of more educational tools. Enter an amount to proceed.</p>
+                
+                <div class="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-lg max-w-md mx-auto">
+                    <label class="block text-left text-sm font-bold mb-2">Amount (INR)</label>
+                    <div class="flex mb-6">
+                        <span class="inline-flex items-center px-3 rounded-l-md border border-r-0 border-gray-300 bg-gray-100 text-gray-500 sm:text-sm">₹</span>
+                        <input type="number" id="upi-amount" class="flex-1 min-w-0 block w-full px-3 py-2 rounded-none rounded-r-md border border-gray-300 focus:ring-green-500 focus:border-green-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400" placeholder="100">
+                    </div>
+                    
+                    <div class="flex justify-center space-x-4 mb-4">
+                        <button onclick="processPayment('gpay')" class="flex items-center px-4 py-2 bg-white border rounded-lg shadow hover:bg-gray-50">
+                            <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/f2/Google_Pay_Logo.svg/512px-Google_Pay_Logo.svg.png" class="h-6 mr-2"> GPay
+                        </button>
+                        <button onclick="processPayment('phonepe')" class="flex items-center px-4 py-2 bg-white border rounded-lg shadow hover:bg-gray-50">
+                            <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/7/71/PhonePe_Logo.svg/512px-PhonePe_Logo.svg.png" class="h-6 mr-2"> PhonePe
+                        </button>
+                        <button onclick="processPayment('paytm')" class="flex items-center px-4 py-2 bg-white border rounded-lg shadow hover:bg-gray-50">
+                            <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/2/24/Paytm_Logo_%28standalone%29.svg/512px-Paytm_Logo_%28standalone%29.svg.png" class="h-6 mr-2"> Paytm
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-400">Payments are handled via UPI apps securely.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Contact & Feedback -->
+        <section id="contact" class="py-20 bg-white dark:bg-gray-800">
+            <div class="container mx-auto px-4">
+                <div class="max-w-4xl mx-auto glass p-8 rounded-2xl">
+                    <h2 class="font-serif text-3xl font-bold mb-8 text-center">Feedback & Contact</h2>
+                    <form action="https://formsubmit.co/reinhardsangma95@gmail.com" method="POST">
+                        <input type="hidden" name="_subject" value="New Feedback from Geomorphology App">
+                        <input type="hidden" name="_captcha" value="false">
+                        <div class="grid md:grid-cols-2 gap-6 mb-6">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Name</label>
+                                <input type="text" name="name" required class="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-700 focus:ring-2 focus:ring-green-500 outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Email</label>
+                                <input type="email" name="email" required class="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-700 focus:ring-2 focus:ring-green-500 outline-none">
+                            </div>
+                        </div>
+                        <div class="mb-6">
+                            <label class="block text-sm font-medium mb-2">Message</label>
+                            <textarea name="message" rows="4" required class="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 dark:bg-gray-700 focus:ring-2 focus:ring-green-500 outline-none"></textarea>
+                        </div>
+                        <button type="submit" class="w-full bg-green-600 text-white font-bold py-3 rounded-lg hover:bg-green-700 transition">Send Message</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-gray-900 text-white py-12 border-t border-gray-800">
+        <div class="container mx-auto px-4">
+            <div class="grid md:grid-cols-4 gap-8 mb-8">
+                <div>
+                    <h4 class="text-xl font-bold mb-4 text-green-500">GeoMorph</h4>
+                    <p class="text-sm text-gray-400">An educational initiative for Geography students to visualize and understand Earth's processes.</p>
+                </div>
+                <div>
+                    <h4 class="font-bold mb-4">Links</h4>
+                    <ul class="space-y-2 text-sm text-gray-400">
+                        <li><a href="#about" class="hover:text-green-500">About</a></li>
+                        <li><a href="#quiz" class="hover:text-green-500">Quiz</a></li>
+                        <li><a href="#resources" class="hover:text-green-500">Resources</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h4 class="font-bold mb-4">Contact</h4>
+                    <p class="text-sm text-gray-400"><i class="fas fa-envelope mr-2"></i> reinhardsangma95@gmail.com</p>
+                    <p class="text-sm text-gray-400"><i class="fas fa-phone mr-2"></i> +91 7086941967</p>
+                </div>
+                <div>
+                    <h4 class="font-bold mb-4">Follow Us</h4>
+                    <div class="flex space-x-4">
+                        <a href="#" class="text-gray-400 hover:text-white transition"><i class="fab fa-facebook fa-lg"></i></a>
+                        <a href="#" class="text-gray-400 hover:text-white transition"><i class="fab fa-twitter fa-lg"></i></a>
+                        <a href="#" class="text-gray-400 hover:text-white transition"><i class="fab fa-instagram fa-lg"></i></a>
+                    </div>
+                </div>
+            </div>
+            <div class="border-t border-gray-800 pt-8 text-center text-sm text-gray-500">
+                <p>&copy; 2023 Geography Department Project. All rights reserved.</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Floating Buttons -->
+    <div class="fixed bottom-6 right-6 flex flex-col space-y-4 z-40">
+        <a href="https://wa.me/917086941967" target="_blank" class="bg-green-500 text-white w-12 h-12 rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
+            <i class="fab fa-whatsapp text-2xl"></i>
+        </a>
+        <!-- Note: Replace 'username' with actual Telegram handle -->
+        <a href="https://t.me/username" target="_blank" class="bg-blue-400 text-white w-12 h-12 rounded-full flex items-center justify-center shadow-lg hover:scale-110 transition">
+            <i class="fab fa-telegram-plane text-2xl"></i>
+        </a>
+    </div>
+
+    <!-- Modals -->
+    <!-- Login Modal -->
+    <div id="login-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-[60] flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-2xl w-96 relative animate-bounce-in">
+            <button onclick="closeModal('login-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-red-500"><i class="fas fa-times"></i></button>
+            <h2 class="text-2xl font-bold mb-6 text-center">Welcome Back</h2>
+            <form onsubmit="handleLogin(event)">
+                <input type="text" id="login-username" placeholder="Username" class="w-full mb-4 px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600" required>
+                <input type="password" placeholder="Password" class="w-full mb-6 px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600" required>
+                <button type="submit" class="w-full bg-green-600 text-white py-2 rounded-lg font-bold hover:bg-green-700">Login</button>
+            </form>
+            <p class="mt-4 text-center text-sm text-gray-500">Don't have an account? <a href="#" onclick="switchModal('signup-modal')" class="text-green-500">Signup</a></p>
+        </div>
+    </div>
+
+    <!-- Signup Modal -->
+    <div id="signup-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-[60] flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-2xl w-96 relative">
+            <button onclick="closeModal('signup-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-red-500"><i class="fas fa-times"></i></button>
+            <h2 class="text-2xl font-bold mb-6 text-center">Create Account</h2>
+            <form onsubmit="handleSignup(event)">
+                <input type="text" placeholder="Full Name" class="w-full mb-4 px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600" required>
+                <input type="email" placeholder="Email" class="w-full mb-4 px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600" required>
+                <input type="password" placeholder="Password" class="w-full mb-6 px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600" required>
+                <button type="submit" class="w-full bg-blue-600 text-white py-2 rounded-lg font-bold hover:bg-blue-700">Signup</button>
+            </form>
+            <p class="mt-4 text-center text-sm text-gray-500">Already have an account? <a href="#" onclick="switchModal('login-modal')" class="text-green-500">Login</a></p>
+        </div>
+    </div>
+
+    <!-- Dashboard Modal -->
+    <div id="dashboard-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-[60] flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white dark:bg-gray-800 p-8 rounded-2xl shadow-2xl w-full max-w-2xl relative m-4">
+            <button onclick="closeModal('dashboard-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-red-500"><i class="fas fa-times"></i></button>
+            <h2 class="text-2xl font-bold mb-6">User Dashboard</h2>
+            
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                <div class="bg-blue-100 p-4 rounded-lg text-center dark:bg-blue-900">
+                    <p class="text-2xl font-bold text-blue-600" id="dash-views">0</p>
+                    <p class="text-xs text-gray-500">Page Views</p>
+                </div>
+                <div class="bg-green-100 p-4 rounded-lg text-center dark:bg-green-900">
+                    <p class="text-2xl font-bold text-green-600" id="dash-time">0m</p>
+                    <p class="text-xs text-gray-500">Time Spent</p>
+                </div>
+                <div class="bg-purple-100 p-4 rounded-lg text-center dark:bg-purple-900">
+                    <p class="text-2xl font-bold text-purple-600" id="dash-quizzes">0</p>
+                    <p class="text-xs text-gray-500">Quizzes Taken</p>
+                </div>
+                <div class="bg-yellow-100 p-4 rounded-lg text-center dark:bg-yellow-900">
+                    <p class="text-2xl font-bold text-yellow-600" id="dash-score">0%</p>
+                    <p class="text-xs text-gray-500">Avg Score</p>
+                </div>
+            </div>
+
+            <h3 class="font-bold mb-4">Recent Login History</h3>
+            <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-4 max-h-40 overflow-y-auto">
+                <ul class="text-sm space-y-2" id="login-history-list">
+                    <!-- Populated by JS -->
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden Canvas for Certificate -->
+    <canvas id="cert-canvas" width="800" height="600" class="hidden"></canvas>
+
+    <script>
+        // --- 1. Initialization & Loader ---
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                document.getElementById('loader').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('loader').style.display = 'none';
+                }, 500);
+            }, 1500);
+            
+            AOS.init({
+                duration: 1000,
+                once: true,
+                offset: 100
+            });
+
+            initThreeJS();
+            checkAuth();
+            initAnalytics();
+        });
+
+        // --- 2. Three.js Earth Setup ---
+        function initThreeJS() {
+            const container = document.getElementById('earth-container');
+            const scene = new THREE.Scene();
+            
+            // Camera
+            const camera = new THREE.PerspectiveCamera(45, container.offsetWidth / container.offsetHeight, 0.1, 1000);
+            camera.position.z = 2.5;
+
+            // Renderer
+            const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+            renderer.setSize(container.offsetWidth, container.offsetHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            // Controls
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.enableZoom = false;
+
+            // Earth Group
+            const earthGroup = new THREE.Group();
+            scene.add(earthGroup);
+
+            // Sphere (Earth)
+            // Using a high-res texture from a reliable CDN
+            const loader = new THREE.TextureLoader();
+            const earthGeometry = new THREE.SphereGeometry(1, 64, 64);
+            const earthMaterial = new THREE.MeshPhongMaterial({
+                map: loader.load('https://upload.wikimedia.org/wikipedia/commons/thumb/0/04/Solarsystemscope_texture_2k_earth_daymap.jpg/1024px-Solarsystemscope_texture_2k_earth_daymap.jpg'),
+                bumpScale: 0.05,
+                specular: new THREE.Color('grey'),
+                shininess: 10
+            });
+            const earthMesh = new THREE.Mesh(earthGeometry, earthMaterial);
+            earthGroup.add(earthMesh);
+
+            // Clouds (slightly larger sphere)
+            const cloudGeometry = new THREE.SphereGeometry(1.02, 64, 64);
+            const cloudMaterial = new THREE.MeshPhongMaterial({
+                map: loader.load('https://upload.wikimedia.org/wikipedia/commons/thumb/2/23/Solarsystemscope_texture_2k_earth_clouds.jpg/1024px-Solarsystemscope_texture_2k_earth_clouds.jpg'),
+                transparent: true,
+                opacity: 0.8
+            });
+            const cloudMesh = new THREE.Mesh(cloudGeometry, cloudMaterial);
+            earthGroup.add(cloudMesh);
+
+            // Lighting
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
+            scene.add(ambientLight);
+
+            const sunLight = new THREE.DirectionalLight(0xffffff, 1);
+            sunLight.position.set(5, 3, 5);
+            scene.add(sunLight);
+
+            // Animation Loop
+            function animate() {
+                requestAnimationFrame(animate);
+                earthMesh.rotation.y += 0.002;
+                cloudMesh.rotation.y += 0.0025;
+                controls.update();
+                renderer.render(scene, camera);
+            }
+            animate();
+
+            // Resize Handler
+            window.addEventListener('resize', () => {
+                if(!container) return;
+                camera.aspect = container.offsetWidth / container.offsetHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.offsetWidth, container.offsetHeight);
+            });
+        }
+
+        // --- 3. UI Interactions ---
+        // Theme Toggle
+        const themeBtn = document.getElementById('theme-toggle');
+        themeBtn.addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+        });
+
+        // Mobile Menu
+        const mobileBtn = document.getElementById('mobile-menu-btn');
+        const mobileMenu = document.getElementById('mobile-menu');
+        mobileBtn.addEventListener('click', () => {
+            mobileMenu.classList.toggle('hidden');
+        });
+
+        // Modals
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+        }
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+        function switchModal(closeId, openId = 'login-modal') {
+            closeModal(closeId);
+            // Simple timeout for transition feel
+            setTimeout(() => openModal(openId), 200);
+        }
+
+        // Toast Notification
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.innerHTML = `<i class="fas fa-${type === 'success' ? 'check-circle text-green-500' : 'exclamation-circle text-red-500'}"></i> <span>${message}</span>`;
+            container.appendChild(toast);
+            
+            // Trigger animation
+            setTimeout(() => toast.classList.add('show'), 100);
+            
+            // Remove
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // --- 4. Authentication & Session (Simulated) ---
+        function checkAuth() {
+            const user = JSON.parse(localStorage.getItem('geoUser'));
+            if (user) {
+                document.getElementById('auth-buttons').classList.add('hidden');
+                document.getElementById('user-menu').classList.remove('hidden');
+                document.getElementById('user-name').textContent = user.name.split(' ')[0];
+                document.getElementById('user-avatar').src = `https://ui-avatars.com/api/?name=${user.name}&background=4ade80&color=fff`;
+            }
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const username = document.getElementById('login-username').value;
+            // Simulation
+            const user = { name: username, email: 'user@example.com' };
+            localStorage.setItem('geoUser', JSON.stringify(user));
+            
+            // Log login
+            addHistory(username);
+            
+            closeModal('login-modal');
+            showToast(`Welcome back, ${username}!`);
+            checkAuth();
+        }
+
+        function handleSignup(e) {
+            e.preventDefault();
+            closeModal('signup-modal');
+            openModal('login-modal');
+            showToast('Account created! Please login.');
+        }
+
+        function logout() {
+            localStorage.removeItem('geoUser');
+            window.location.reload();
+        }
+
+        // --- 5. Analytics (Simulated) ---
+        let startTime = Date.now();
+        function initAnalytics() {
+            // Check Theme
+            if (localStorage.getItem('theme') === 'dark') {
+                document.documentElement.classList.add('dark');
+            }
+
+            // Visitor Count
+            let views = localStorage.getItem('geoViews') || 0;
+            views++;
+            localStorage.setItem('geoViews', views);
+        }
+
+        function addHistory(user) {
+            let history = JSON.parse(localStorage.getItem('geoLoginHistory')) || [];
+            const now = new Date().toLocaleString();
+            history.unshift(`${user} logged in at ${now}`);
+            localStorage.setItem('geoLoginHistory', JSON.stringify(history));
+        }
+
+        // Update Dashboard
+        function updateDashboard() {
+            document.getElementById('dash-views').innerText = localStorage.getItem('geoViews') || 0;
+            
+            // Time Spent
+            const minutes = Math.floor((Date.now() - startTime) / 60000);
+            document.getElementById('dash-time').innerText = `${minutes}m`;
+
+            // History
+            const history = JSON.parse(localStorage.getItem('geoLoginHistory')) || ['No recent history'];
+            const list = document.getElementById('login-history-list');
+            list.innerHTML = history.map(h => `<li class="border-b border-gray-200 dark:border-gray-600 pb-1">${h}</li>`).join('');
+        }
+
+        // Open Dashboard with data
+        document.querySelector('a[onclick="openModal(\'dashboard-modal\')"]').addEventListener('click', updateDashboard);
+
+        // --- 6. Quiz Logic ---
+        const questions = [
+            {
+                q: "Which process is responsible for the formation of the Himalayas?",
+                options: ["Endogenic", "Exogenic", "Volcanism", "Erosion"],
+                a: 0
+            },
+            {
+                q: "Brahmaputra river in Assam is an example of:",
+                options: ["Meandering channel", "Braided channel", "Dendritic pattern", "Trellis pattern"],
+                a: 1
+            },
+            {
+                q: "Which landform is created by wind deposition?",
+                options: ["Yardang", "Barchan", "Sand Dunes", "Both B and C"],
+                a: 3
+            },
+            {
+                q: "The core of the Earth is made up of:",
+                options: ["Silica and Magnesium", "Iron and Nickel", "Aluminum and Silicon", "Magma"],
+                a: 1
+            },
+            {
+                q: "Kaziranga National Park is located in:",
+                options: ["Mikir Hills", "Brahmaputra Floodplains", "Barail Range", "Patkai Range"],
+                a: 1
+            }
+        ];
+
+        let currentQ = 0;
+        let score = 0;
+        let currentUser = "Guest"; // Default for certificate
+
+        function startQuiz() {
+            // Get current user name for certificate if logged in
+            const user = JSON.parse(localStorage.getItem('geoUser'));
+            currentUser = user ? user.name : "Guest";
+
+            currentQ = 0;
+            score = 0;
+            document.getElementById('quiz-start').classList.add('hidden');
+            document.getElementById('quiz-result').classList.add('hidden');
+            document.getElementById('quiz-game').classList.remove('hidden');
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            const q = questions[currentQ];
+            document.getElementById('question-text').innerText = q.q;
+            document.getElementById('question-count').innerText = `Question ${currentQ + 1}/${questions.length}`;
+            document.getElementById('progress-bar').style.width = `${((currentQ + 1) / questions.length) * 100}%`;
+            
+            const optsContainer = document.getElementById('options-container');
+            optsContainer.innerHTML = '';
+            
+            q.options.forEach((opt, index) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left p-4 rounded-lg border hover:bg-green-50 dark:hover:bg-gray-700 transition flex items-center";
+                btn.innerHTML = `<span class="w-6 h-6 rounded-full border border-gray-400 mr-3 flex items-center justify-center text-xs">${String.fromCharCode(65+index)}</span> ${opt}`;
+                btn.onclick = () => checkAnswer(index);
+                optsContainer.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(index) {
+            if (index === questions[currentQ].a) {
+                score++;
+                showToast("Correct!", "success");
+            } else {
+                showToast("Incorrect", "error");
+            }
+            
+            currentQ++;
+            if (currentQ < questions.length) {
+                setTimeout(loadQuestion, 500);
+            } else {
+                showResult();
+            }
+        }
+
+        function showResult() {
+            document.getElementById('quiz-game').classList.add('hidden');
+            document.getElementById('quiz-result').classList.remove('hidden');
+            document.getElementById('final-score').innerText = score;
+            
+            if(score >= 3) {
+                document.getElementById('cert-btn').classList.remove('hidden');
+            } else {
+                document.getElementById('cert-btn').classList.add('hidden');
+            }
+        }
+
+        function downloadCertificate() {
+            const canvas = document.getElementById('cert-canvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Background
+            ctx.fillStyle = "#fff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Border
+            ctx.lineWidth = 20;
+            ctx.strokeStyle = "#166534";
+            ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+            
+            // Inner Border
+            ctx.lineWidth = 5;
+            ctx.strokeStyle = "#4ade80";
+            ctx.strokeRect(30, 30, canvas.width - 60, canvas.height - 60);
+
+            // Text
+            ctx.fillStyle = "#111827";
+            ctx.textAlign = "center";
+            
+            ctx.font = "bold 50px 'Playfair Display', serif";
+            ctx.fillText("Certificate of Achievement", canvas.width / 2, 150);
+            
+            ctx.font = "20px 'Montserrat', sans-serif";
+            ctx.fillText("This certifies that", canvas.width / 2, 250);
+            
+            ctx.font = "italic bold 40px 'Montserrat', sans-serif";
+            ctx.fillStyle = "#166534";
+            ctx.fillText(currentUser, canvas.width / 2, 320);
+            
+            ctx.fillStyle = "#111827";
+            ctx.font = "20px 'Montserrat', sans-serif";
+            ctx.fillText("Has successfully completed the Geomorphology Quiz", canvas.width / 2, 380);
+            ctx.fillText(`with a score of ${score}/${questions.length}`, canvas.width / 2, 420);
+            
+            ctx.font = "16px 'Montserrat', sans-serif";
+            ctx.fillText(`Date: ${new Date().toLocaleDateString()}`, canvas.width / 2, 500);
+            
+            // Download
+            const link = document.createElement('a');
+            link.download = 'GeoMorph_Certificate.png';
+            link.href = canvas.toDataURL();
+            link.click();
+        }
+
+        // --- 7. Payment Logic ---
+        function processPayment(app) {
+            const amount = document.getElementById('upi-amount').value;
+            if (!amount || amount <= 0) {
+                showToast("Please enter a valid amount", "error");
+                return;
+            }
+
+            const upiId = "reinsangma@oksbi";
+            const name = "Reinhard Sangma";
+            const note = "Support for Project";
+            
+            // Standard UPI Link
+            // Using upi://pay triggers native apps on mobile. 
+            // On desktop, it might fail or show a generic error, which is expected without a web payment gateway backend.
+            const upiLink = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(name)}&am=${amount}&tn=${encodeURIComponent(note)}&cu=INR`;
+            
+            window.location.href = upiLink;
+            
+            showToast(`Redirecting to ${app}...`);
+        }
+
+    </script>
+</body>
+</html>
